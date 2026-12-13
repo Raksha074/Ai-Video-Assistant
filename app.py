@@ -244,7 +244,7 @@ def run_interactive_pipeline(source: str, language: str):
         st.write(f"✅ Transcript ready ({len(transcript):,} characters)")
         st.write("📋 Generating summary & building RAG vector store in parallel...")
 
-        with ThreadPoolExecutor(max_workers=5) as executor:
+        with ThreadPoolExecutor(max_workers=2) as executor:
             f_rag = executor.submit(build_rag_chain, transcript)
             summary = summarize(transcript)
 

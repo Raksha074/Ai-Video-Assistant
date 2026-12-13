@@ -9,7 +9,7 @@ import os
 
 def get_llm():
     return ChatGroq(
-        model="openai/gpt-oss-120b",
+        model="llama-3.1-8b-instant",
         api_key=os.getenv("GROQ_API_KEY"),
         temperature=0.3,
     )
