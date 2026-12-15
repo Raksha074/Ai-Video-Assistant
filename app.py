@@ -1,3 +1,5 @@
+import os
+import tempfile
 import streamlit as st
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
@@ -223,6 +225,7 @@ for key, default in {
     "result": None,
     "chat_history": [],
     "source_url": "",
+    "input_mode": "YouTube URL",
     "pending_question": None,
 }.items():
     if key not in st.session_state:
@@ -242,7 +245,7 @@ def run_interactive_pipeline(source: str, language: str):
             st.write("📥 Fetching YouTube transcript...")
             transcript = fetch_youtube_transcript(source)
         else:
-            st.write("🔊 Processing local audio file...")
+            st.write("🔊 Processing uploaded audio/video file...")
             chunks = process_input(source)
             st.write("📝 Transcribing audio...")
             transcript = transcribe_all(chunks, language)
@@ -284,15 +287,33 @@ def run_interactive_pipeline(source: str, language: str):
 # ─── Sidebar ────────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("## ✨ AI Video Assistant")
-    st.caption("Turn long videos into structured notes & interactive Q&A.")
+    st.caption("Turn long videos & meetings into structured notes & interactive Q&A.")
     st.divider()
 
-    source = st.text_input(
-        "YouTube URL or Local Path",
-        value=st.session_state.source_url,
-        placeholder="https://youtu.be/...",
+    input_mode = st.radio(
+        "Input Source",
+        ["YouTube URL", "Upload File"],
+        horizontal=True,
+        index=0 if st.session_state.input_mode == "YouTube URL" else 1,
     )
-    st.session_state.source_url = source
+    st.session_state.input_mode = input_mode
+
+    source = ""
+    uploaded_file = None
+
+    if input_mode == "YouTube URL":
+        source = st.text_input(
+            "YouTube URL",
+            value=st.session_state.source_url,
+            placeholder="https://youtu.be/...",
+        )
+        st.session_state.source_url = source
+    else:
+        uploaded_file = st.file_uploader(
+            "Upload Meeting Video or Audio",
+            type=["mp4", "mp3", "wav", "m4a", "mkv", "webm"],
+            help="Best performance with audio files or videos under 50 MB.",
+        )
 
     language = st.selectbox("Output Language", ["english", "hinglish"], index=0)
 
@@ -306,7 +327,7 @@ with st.sidebar:
             st.rerun()
 
     # Live Video Preview in Sidebar
-    if source.strip() and is_youtube_url(source.strip()):
+    if input_mode == "YouTube URL" and source.strip() and is_youtube_url(source.strip()):
         st.divider()
         st.caption("🎬 Video Preview")
         st.video(source.strip())
@@ -316,21 +337,44 @@ st.markdown("""
 <div class="hero-box">
     <div class="hero-badge">⚡ GEMINI + RAG POWERED</div>
     <div class="hero-title">AI Video Assistant</div>
-    <div class="hero-sub">Instant summaries, action items, searchable transcripts, and live Q&A chat for any YouTube video.</div>
+    <div class="hero-sub">Instant summaries, action items, searchable transcripts, and live Q&A chat for YouTube videos or meeting recordings.</div>
 </div>
 """, unsafe_allow_html=True)
 
 # ─── Trigger Pipeline ───────────────────────────────────────────────────────────
 if run_btn:
-    if not source.strip():
-        st.warning("Please enter a YouTube URL or local file path in the sidebar.")
+    if input_mode == "YouTube URL":
+        if not source.strip():
+            st.warning("Please enter a YouTube URL in the sidebar.")
+        else:
+            try:
+                st.session_state.result = run_interactive_pipeline(source.strip(), language)
+                st.session_state.chat_history = []
+                st.rerun()
+            except Exception as e:
+                st.error(f"❌ Something went wrong: {e}")
     else:
-        try:
-            st.session_state.result = run_interactive_pipeline(source.strip(), language)
-            st.session_state.chat_history = []
-            st.rerun()
-        except Exception as e:
-            st.error(f"❌ Something went wrong: {e}")
+        if uploaded_file is None:
+            st.warning("Please upload a video or audio file in the sidebar.")
+        else:
+            tmp_path = None
+            try:
+                suffix = os.path.splitext(uploaded_file.name)[1] or ".mp4"
+                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                    tmp.write(uploaded_file.getbuffer())
+                    tmp_path = tmp.name
+
+                st.session_state.result = run_interactive_pipeline(tmp_path, language)
+                st.session_state.chat_history = []
+                st.rerun()
+            except Exception as e:
+                st.error(f"❌ Something went wrong: {e}")
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
 
 # ─── Results Dashboard ──────────────────────────────────────────────────────────
 if st.session_state.result:
@@ -487,5 +531,6 @@ else:
             st.caption("Load a sample YouTube video into the sidebar with one click.")
         with c_right:
             if st.button("Try Sample Video", type="secondary", use_container_width=True):
+                st.session_state.input_mode = "YouTube URL"
                 st.session_state.source_url = "https://youtu.be/zVDhOWhZRbw"
                 st.rerun()
