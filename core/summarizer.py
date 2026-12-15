@@ -3,14 +3,15 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 import os
 
 
 def get_llm():
-    return ChatGroq(
-        model="openai/gpt-oss-20b",
-        api_key=os.getenv("GROQ_API_KEY"),
+    return ChatGoogleGenerativeAI(
+        model="gemini-2.5-flash",
+        google_api_key=os.getenv("GOOGLE_API_KEY"),
         temperature=0.3,
     )
 
