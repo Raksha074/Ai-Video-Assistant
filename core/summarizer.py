@@ -1,10 +1,7 @@
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from langchain_google_genai import ChatGoogleGenerativeAI
-
 import os
 
 
@@ -21,68 +18,60 @@ def split_transcript(transcript: str) -> list:
         chunk_size=3000,
         chunk_overlap=200,
     )
-
     return splitter.split_text(transcript)
 
 
-def summarize(transcript: str) -> str:
+def summarize(transcript: str, language: str = "English") -> str:
     llm = get_llm()
 
     map_prompt = ChatPromptTemplate.from_messages(
         [
-            ("system", "Summarize this portion of a meeting transcript concisely."),
+            (
+                "system",
+                "Summarize this portion of a transcript concisely. "
+                "CRITICAL: Write strictly in {language}, even if the transcript is in Hindi or another language.",
+            ),
             ("human", "{text}"),
         ]
     )
 
     map_chain = map_prompt | llm | StrOutputParser()
-
     chunks = split_transcript(transcript)
 
-    chunk_summaries = [map_chain.invoke({"text": chunk}) for chunk in chunks]
-
+    chunk_summaries = [
+        map_chain.invoke({"text": chunk, "language": language}) for chunk in chunks
+    ]
     combined = "\n\n".join(chunk_summaries)
 
     combined_prompt = ChatPromptTemplate.from_messages(
         [
             (
                 "system",
-                "You are an expert meeting summarizer. Combine these partial summaries "
-                "into one final professional meeting summary in bullet points.",
+                "You are an expert summarizer. Combine these partial summaries "
+                "into one final professional summary in bullet points. "
+                "CRITICAL: The entire output MUST be strictly in {language}. Translate everything into {language}.",
             ),
             ("human", "{text}"),
         ]
     )
 
-    combined_chain = (
-        RunnablePassthrough()
-        | RunnableLambda(lambda x: {"text": x})
-        | combined_prompt
-        | llm
-        | StrOutputParser()
-    )
-
-    return combined_chain.invoke(combined)
+    combined_chain = combined_prompt | llm | StrOutputParser()
+    return combined_chain.invoke({"text": combined, "language": language})
 
 
-def generate_title(transcript: str) -> str:
+def generate_title(transcript: str, language: str = "English") -> str:
     llm = get_llm()
 
-    title_chain = (
-        RunnablePassthrough()
-        | RunnableLambda(lambda x: {"text": x})
-        | ChatPromptTemplate.from_messages(
-            [
-                (
-                    "system",
-                    "Based on the meeting transcript, generate a short professional meeting title "
-                    "(max 8 words). Only return the title, nothing else.",
-                ),
-                ("human", "{text}"),
-            ]
-        )
-        | llm
-        | StrOutputParser()
+    title_prompt = ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "Based on the transcript, generate a short professional title (max 8 words). "
+                "CRITICAL: Write the title strictly in {language}. Only return the title, nothing else.",
+            ),
+            ("human", "{text}"),
+        ]
     )
 
-    return title_chain.invoke(transcript[:2000])
+    title_chain = title_prompt | llm | StrOutputParser()
+    return title_chain.invoke({"text": transcript[:2000], "language": language})
