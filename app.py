@@ -230,7 +230,13 @@ for key, default in {
 
 
 def run_interactive_pipeline(source: str, language: str):
-    """Fast Supadata + Parallel Groq + RAG pipeline with live Streamlit status."""
+    """Fast Supadata + Parallel Gemini + RAG pipeline with live Streamlit status."""
+    out_lang = (
+        "Hinglish (conversational Hindi written in Roman/English script, not Devanagari)"
+        if language.lower() == "hinglish"
+        else "English"
+    )
+
     with st.status("✨ Analyzing video...", expanded=True) as status:
         if is_youtube_url(source):
             st.write("📥 Fetching YouTube transcript...")
@@ -246,13 +252,13 @@ def run_interactive_pipeline(source: str, language: str):
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             f_rag = executor.submit(build_rag_chain, transcript)
-            summary = summarize(transcript)
+            summary = summarize(transcript, out_lang)
 
             st.write("🔍 Extracting title, action items, decisions & open questions...")
-            f_title = executor.submit(generate_title, summary)
-            f_actions = executor.submit(extract_action_items, summary)
-            f_decisions = executor.submit(extract_key_decisions, summary)
-            f_questions = executor.submit(extract_questions, summary)
+            f_title = executor.submit(generate_title, summary, out_lang)
+            f_actions = executor.submit(extract_action_items, summary, out_lang)
+            f_decisions = executor.submit(extract_key_decisions, summary, out_lang)
+            f_questions = executor.submit(extract_questions, summary, out_lang)
 
             title = f_title.result()
             action_items = f_actions.result()
@@ -288,7 +294,7 @@ with st.sidebar:
     )
     st.session_state.source_url = source
 
-    language = st.selectbox("Transcript Language", ["english", "hinglish"], index=0)
+    language = st.selectbox("Output Language", ["english", "hinglish"], index=0)
 
     run_btn = st.button("⚡ Analyze Video", type="primary", use_container_width=True)
 
@@ -308,7 +314,7 @@ with st.sidebar:
 # ─── Hero Header ────────────────────────────────────────────────────────────────
 st.markdown("""
 <div class="hero-box">
-    <div class="hero-badge">⚡ GROQ + RAG POWERED</div>
+    <div class="hero-badge">⚡ GEMINI + RAG POWERED</div>
     <div class="hero-title">AI Video Assistant</div>
     <div class="hero-sub">Instant summaries, action items, searchable transcripts, and live Q&A chat for any YouTube video.</div>
 </div>
